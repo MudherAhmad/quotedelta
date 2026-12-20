@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>QuoteDelta — repair invoice reconciliation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f0e9;color:#102926;font:16px/1.5 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:28px 20px 60px}header{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:800;border-bottom:1px solid #bac7bc;padding-bottom:15px}.hero{background:#102926;color:#fff4d8;padding:clamp(20px,5vw,54px);border-radius:8px;margin:26px 0}.eyebrow{letter-spacing:.15em;font-size:12px;text-transform:uppercase;color:#bce6a0}h1{font-size:clamp(2rem,7vw,4.2rem);line-height:1.04;letter-spacing:-.055em;margin:.2em 0;max-width:780px}.hero p{max-width:650px;color:#d9e7da}.scenarios{display:flex;gap:8px;flex-wrap:wrap}button{background:white;color:#102926;border:1px solid #83988a;border-radius:4px;padding:8px 12px;font:inherit;cursor:pointer}button[aria-pressed=true]{background:#102926;color:white}button:focus-visible{outline:3px solid #476a1b;outline-offset:3px}#summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:20px}.metric,article{background:white;padding:15px;border:1px solid #bac7bc;border-radius:6px}.metric strong{display:block;font-size:1.25rem}.metric span,small{color:#4b6158}.lines{display:grid;gap:8px}article{display:grid;grid-template-columns:1.3fr 1fr;gap:2px 12px}article p{margin:0}.amount{text-align:right;font-variant-numeric:tabular-nums}.review{border-left:6px solid #a34a15}.label{font-weight:750;color:#244b3a}.review .label{color:#8e350e}footer{margin-top:24px;color:#37554b;font-size:.85rem}@media(max-width:450px){article{grid-template-columns:1fr}.amount{text-align:left}}
+.editor{margin:28px 0}.editor fieldset{margin:10px 0;border:1px solid #bac7bc;min-width:0}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:7px;margin:6px 0;border-bottom:1px solid #ddd;padding-bottom:7px}.fields label{font-size:.77rem}.fields input{display:block;width:100%;min-width:0;padding:6px;border:1px solid #84968a;font:inherit}.fields button{align-self:end}.error{color:#8e350e;font-weight:700}.metric.primary{border:2px solid #9a5c28;background:#fff2d6}.metric.primary strong{font-size:clamp(1.3rem,4vw,2rem);line-height:1.15}.metric.primary small{display:block;font-size:.73rem}@media(max-width:450px){main{padding:10px 12px 30px}header{font-size:.64rem;padding-bottom:7px}.hero{padding:12px 14px;margin:10px 0}.hero h1{font-size:clamp(1.45rem,6.8vw,2.1rem);margin:.12em 0;line-height:1.04}.hero p{margin:5px 0 0;font-size:.81rem;line-height:1.3}.eyebrow{font-size:.59rem}.scenarios{gap:4px}button{padding:5px 7px;font-size:.75rem}h2{font-size:1.1rem;margin:10px 0 3px}#lead{font-size:.76rem;line-height:1.3;margin:3px 0 8px}#summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.metric{padding:6px 9px;font-size:.75rem}.metric strong{font-size:1.02rem}.metric:nth-child(-n+2){grid-column:1/-1}.metric.primary strong{font-size:1.35rem}}.editnote{background:#e5f1e4;color:#244b3a;border-left:4px solid #476a1b;padding:8px 12px;font-size:.85rem}.editnote[hidden]{display:none}</style>
+<main><header><span>QuoteDelta</span><span>Workshop demo · GenHacks</span></header>
+<section class="hero"><div class="eyebrow">01 / Invoice reconciliation</div><h1>See what changed before you pay.</h1><p>Compare the original quote with the final invoice and its recorded approvals. A missing match is a question to ask, not proof of wrongdoing.</p></section>
+<div id="scenarios" class="scenarios" aria-label="Select a sample invoice"></div>
+<h2>Reconciliation</h2><p id="lead" aria-live="polite"></p><p class="editnote" id="editnote" role="status" hidden>Preview edits only. Nothing is saved when you reload or choose another example.</p><section id="summary" aria-label="Summary"></section>
+<section class="lines" id="lines" aria-label="Line-by-line changes"></section>
+<section class="editor" id="editor" aria-label="Edit source documents"><h2>Edit the evidence</h2><p>All prices in SEK. Approval quantity means the total units authorized at that price, not extra units to add. Multiple records are never added together.</p><div id="forms"></div></section><footer>Made by Mudher Ahmad · Synthetic data · All amounts include tax in this demo · No files uploaded</footer></main>
+<script>function total(line) {
+ const n=line.qty*line.unit;
+ if(!Number.isSafeInteger(n)||!Number.isSafeInteger(line.qty)||!Number.isSafeInteger(line.unit)||line.qty<1||line.unit<0) throw new RangeError('Invalid quantity or price');
+ return n;
+}
+function reconcile(quote, invoice, approvals=[]){
+ const map=rows=>new Map(rows.map(r=>[r.id,r]));
+ for (const a of approvals) { total(a); if(a.status && a.status!=="approved") throw Error("Unsupported approval status"); }
+ if([...quote,...invoice,...approvals].some(a=>!a.id||!a.label)) throw Error("ID and label required");
+ const q=map(quote), i=map(invoice);
+ if(q.size!==quote.length||i.size!==invoice.length) throw Error('Duplicate line ID');
+ const rows=[...new Set([...q.keys(),...i.keys()])].map(id=>{
+  const before=q.get(id),after=i.get(id), from=before?total(before):0,to=after?total(after):0;
+  let kind=!before?'Added':!after?'Removed':before.qty!==after.qty||before.unit!==after.unit||before.label!==after.label?'Changed':'Unchanged';
+  const same=after?approvals.filter(a=>a.id===id&&a.unit===after.unit&&a.label===after.label):[];
+  const approval=after&&same.find(a=>a.qty===after.qty);
+  const partial=after&&(!before||before.unit===after.unit)?Math.max(0,...same.filter(a=>a.qty<after.qty).map(a=>a.qty)):0;
+  const partialApproval=partial?same.find(a=>a.qty===partial):undefined;
+  let amount=0;
+  if(after && !approval && kind==='Added') amount=(after.qty-partial)*after.unit;
+  if(after && !approval && kind==='Changed'){
+   if(before.unit===after.unit) amount=Math.max(0,after.qty-Math.max(partial,before.qty))*after.unit;
+   else if(before.qty===after.qty) amount=Math.max(0,to-from);
+   else amount=null;
+  }
+  const scopeConflict=!!(before&&after&&before.label!==after.label);
+  const recordConflict=!!(after&&kind==="Unchanged"&&!approval&&approvals.some(a=>a.id===id));
+  if(scopeConflict||recordConflict) amount=null;
+  const review=scopeConflict||recordConflict||!!after&&kind!=='Unchanged'&&!approval&&(amount===null||amount>0||(before?.qty!==after.qty&&before?.unit!==after.unit));
+  return {id,label:(after||before).label,before,after,from,to,delta:to-from,kind,approval,partial,amount,review,partialApproval,scopeConflict,recordConflict};
+ });
+ const add=(a,b)=>{if(!Number.isSafeInteger(a+b))throw RangeError('Total is too large');return a+b};
+ const quoted=rows.reduce((n,r)=>add(n,r.from),0), final=rows.reduce((n,r)=>add(n,r.to),0), review=rows.filter(r=>r.review).length;
+ return {rows,quoted,final,delta:final-quoted,review, unresolved:rows.reduce((n,r)=>add(n,r.amount??0),0), unallocated:rows.some(r=>r.amount===null)};
+}
+const line=(id,label,qty,kr)=>({id,label,qty,unit:kr*100});
+const quote=[line('oil','Oil & filter service',1,995),line('check','Seasonal inspection',1,450),line('wiper','Wiper blades',2,195)];
+const alignment=line('align','Wheel alignment',1,695);
+const approval={...alignment,ref:'A-104 · Customer approved'};
+const fixtures=[
+ {key:'review',name:'Needs a review',lead:'One change matches an approval. One price does not.',quote,invoice:[quote[0],line('wiper','Wiper blades',2,245),alignment],approvals:[approval]},
+ {key:'match',name:'All changes approved',lead:'The approval records match the final quantities and prices.',quote,invoice:[quote[0],line('wiper','Wiper blades',2,245),alignment],approvals:[approval,{...line('wiper','Wiper blades',2,245),ref:'A-105 · Customer approved'}]},
+ {key:'quantity',name:'Quantity mismatch',lead:'Approval for one unit does not cover two.',quote,invoice:[...quote,line('align','Wheel alignment',2,695)],approvals:[approval]},
+];
+
+
+
+
+
+const fmt=new Intl.NumberFormat('en-SE',{style:'currency',currency:'SEK'});
+const money=n=>fmt.format(n/100);
+const $=id=>document.getElementById(id);
+function make(tag,content='',cls){const e=document.createElement(tag);e.textContent=content;if(cls)e.className=cls;return e;}
+let state;
+function draw(){
+ try{
+  const converted=Object.fromEntries(Object.entries(state).map(([k,rs])=>[k,rs.map(x=>{
+   if(!/^\d+$/.test(x.qty)||!/^\d+(?:\.\d{1,2})?$/.test(x.price))throw Error('Use whole quantities and prices with at most two decimal places.');
+   const [whole,fraction='']=x.price.split('.');
+   return {...x,id:x.id.trim(),label:x.label.trim(),qty:Number(x.qty),unit:Number(whole)*100+Number(fraction.padEnd(2,'0'))};
+  })]));
+  const r=reconcile(converted.quote,converted.invoice,converted.approvals);
+  const metrics=[['Increase to review',money(r.unresolved)+(r.unallocated?' + unresolved amount':'')],['Net difference',(r.delta>0?'+':'')+money(r.delta)],['Original quote',money(r.quoted)],['Final invoice',money(r.final)],['Needs a question',r.review]];
+  $('summary').replaceChildren(...metrics.map(([label,value],idx)=>{const box=make('div','',idx===0?'metric primary':'metric');box.append(make('strong',value),make('span',label));if(idx===0)box.append(make('small','No matching record in provided approvals'));return box}));
+  $('lines').replaceChildren(...r.rows.map(row=>{
+   const card=make('article','',row.review?'review':'');
+   const left=make('div'),right=make('div','','amount');
+   const reason=row.scopeConflict?'Description changed for same ID · confirm scope before allocating an amount':row.recordConflict?'Provided approval conflicts with this line · confirm before allocating an amount':row.approval?'Matching approval: '+row.approval.qty+' unit(s) · '+money(row.approval.unit)+' each':row.amount===null?'Quantity and price both changed · amount needs itemized confirmation':row.review?'No complete matching record in provided approvals · '+money(row.amount)+' for review'+(row.partial?' · '+row.partial+' approved unit(s) evidenced':''):row.kind==='Removed'?'Not charged':row.kind==='Unchanged'?'Matches original quote':'No additional amount flagged';
+   left.append(make('strong',row.label),make('p',row.kind+' · '+reason,'label')); const ref=(!row.scopeConflict&&!row.recordConflict)&&(row.approval?.ref||row.partialApproval?.ref); if(ref)left.append(make('small','Supplied reference: '+ref));
+   const show=x=>x?x.qty+' × '+money(x.unit):'—';
+   right.append(make('p',show(row.before)+' → '+show(row.after)),make('small',row.delta===0?'Net unchanged':(row.delta>0?'+':'')+money(row.delta)));
+   card.append(left,right);return card;
+  }));
+ }catch(e){$('summary').replaceChildren(make('p','Calculation paused: '+e.message,'error'));$('lines').replaceChildren();}
+}
+function note(on){if($('editnote'))$('editnote').hidden=!on;}
+function editor(focus){
+ $('forms').replaceChildren(...Object.entries(state).map(([key,rows])=>{
+  const fieldset=make('fieldset');fieldset.append(make('legend',({quote:'Original quote',invoice:'Final invoice',approvals:'Approval records'})[key]));
+  rows.forEach((row,i)=>{
+   const fields=make('div','','fields');
+   for(const [prop,title] of [['id','Line ID'],['label','Description'],['qty','Quantity'],['price','SEK each'],...(key==='approvals'?[['ref','Reference (optional)']]:[])]){
+    const label=make('label',title), input=make('input');input.value=row[prop]??'';input.id=key+'-'+i+'-'+prop;
+    if(prop==='qty'||prop==='price')input.inputMode=prop==='qty'?'numeric':'decimal';
+    input.addEventListener('input',()=>{row[prop]=input.value;note(true);draw();});label.append(input);fields.append(label);
+   }
+   const del=make('button','Remove');del.type='button';del.setAttribute('aria-label','Remove '+key+' row '+(i+1));del.addEventListener('click',()=>{rows.splice(i,1);note(true);editor(key+'-add');draw()});fields.append(del);fieldset.append(fields);
+  });
+  const add=make('button','Add line');add.type='button';add.id=key+'-add';add.setAttribute('aria-label','Add '+key+' line');add.addEventListener('click',()=>{rows.push({id:'',label:'',qty:'1',price:'0'});note(true);editor(key+'-'+(rows.length-1)+'-id');draw();});fieldset.append(add);return fieldset;
+ }));
+ if(focus) $(focus)?.focus();
+}
+function load(index){
+ const f=fixtures[index];
+ state=Object.fromEntries(['quote','invoice','approvals'].map(k=>[k,f[k].map(a=>({...a,qty:String(a.qty),price:(a.unit/100).toFixed(2)}))]));
+ for(const [i,b] of [...$('scenarios').children].entries())b.setAttribute('aria-pressed',String(i===index));
+ $('lead').textContent=f.lead+' Choosing another example resets edits.';
+ note(false);editor();draw();
+}
+fixtures.forEach((f,i)=>{const b=make('button',f.name);b.type='button';b.addEventListener('click',()=>load(i));$('scenarios').append(b);});
+load(0);
+
+
+
+</script></html>
+
+
+
