@@ -14,7 +14,13 @@ test('built HTML live edit recomputes review and blocks invalid and duplicate in
  assert.match(evidence(ns.lines.children.at(-1)),/A-104/);
  assert.doesNotMatch(evidence(ns.lines.children[2]),/A-104/);
  const n=get('invoice-1-price');n.value='195.00';n.events.input();assert.equal(ns.editnote.hidden,false);assert.equal(ns.summary.children[4].children[0].textContent,0);
- n.value='1.555';n.events.input();assert.match(ns.summary.children[0].textContent,/paused/);assert.equal(ns.lines.children.length,0);
+ const metrics=()=>ns.summary.children.map(x=>x.children[0].textContent);
+ n.value='245.50';n.events.input();const dot=metrics();assert.equal(dot[4],1);
+ assert.equal(dot[0],new Intl.NumberFormat('en-SE',{style:'currency',currency:'SEK'}).format(101));
+ n.value='245,50';n.events.input();assert.deepEqual(metrics(),dot);
+ for(const invalid of ['1.555','1,000','1.000,00','1,000.00','1 000,00','-1,20','245.','245,','90071992547409,92']){
+  n.value=invalid;n.events.input();assert.match(ns.summary.children[0].textContent,/paused/);assert.equal(ns.lines.children.length,0);
+ }
  n.value='245.00';n.events.input();assert.equal(ns.summary.children[4].children[0].textContent,1);
  const id=get('invoice-1-id');id.value='oil';id.events.input();assert.match(ns.summary.children[0].textContent,/Duplicate/);
  get('invoice-add').events.click();assert.ok(get('invoice-3-id'));

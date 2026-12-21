@@ -6,9 +6,13 @@ let state;
 function draw(){
  try{
   const converted=Object.fromEntries(Object.entries(state).map(([k,rs])=>[k,rs.map(x=>{
-   if(!/^\d+$/.test(x.qty)||!/^\d+(?:\.\d{1,2})?$/.test(x.price))throw Error('Use whole quantities and prices with at most two decimal places.');
-   const [whole,fraction='']=x.price.split('.');
-   return {...x,id:x.id.trim(),label:x.label.trim(),qty:Number(x.qty),unit:Number(whole)*100+Number(fraction.padEnd(2,'0'))};
+   if(!/^\d+$/.test(x.qty))throw Error('Use whole quantities.');
+   const price=/^(\d+)(?:[.,](\d{1,2}))?$/.exec(x.price);
+   if(!price||price[0]!==x.price)throw Error('Enter prices like 245.50 or 245,50, with up to two decimals and no thousands separators.');
+   const [,whole,fraction='']=price;
+   const unit=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+   if(!Number.isSafeInteger(unit))throw Error('Price is too large.');
+   return {...x,id:x.id.trim(),label:x.label.trim(),qty:Number(x.qty),unit};
   })]));
   const r=reconcile(converted.quote,converted.invoice,converted.approvals);
   const metrics=[['Increase to review',money(r.unresolved)+(r.unallocated?' + unresolved amount':'')],['Net difference',(r.delta>0?'+':'')+money(r.delta)],['Original quote',money(r.quoted)],['Final invoice',money(r.final)],['Needs a question',r.review]];
