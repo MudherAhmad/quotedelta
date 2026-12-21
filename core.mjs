@@ -37,10 +37,12 @@ const line=(id,label,qty,kr)=>({id,label,qty,unit:kr*100});
 const quote=[line('oil','Oil & filter service',1,995),line('check','Seasonal inspection',1,450),line('wiper','Wiper blades',2,195)];
 const alignment=line('align','Wheel alignment',1,695);
 const approval={...alignment,ref:'A-104 · Customer approved'};
+const unchangedService=line('oil','Oil & filter service',1,1000);
 export const fixtures=[
  {key:'review',name:'Needs a review',lead:'One change matches an approval. One price does not.',quote,invoice:[quote[0],line('wiper','Wiper blades',2,245),alignment],approvals:[approval]},
  {key:'match',name:'All changes approved',lead:'The approval records match the final quantities and prices.',quote,invoice:[quote[0],line('wiper','Wiper blades',2,245),alignment],approvals:[approval,{...line('wiper','Wiper blades',2,245),ref:'A-105 · Customer approved'}]},
  {key:'quantity',name:'Quantity mismatch',lead:'Approval for one unit does not cover two.',quote,invoice:[...quote,line('align','Wheel alignment',2,695)],approvals:[approval]},
+ {key:'same-total',name:'Same total, different work',lead:'Both totals are 1,200 SEK. The inspection was removed, but a battery test at the same price has no matching approval.',quote:[unchangedService,line('check','Seasonal inspection',1,200)],invoice:[unchangedService,line('battery','Battery test',1,200)],approvals:[]},
 ];
 
 

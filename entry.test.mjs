@@ -25,6 +25,14 @@ test('built HTML live edit recomputes review and blocks invalid and duplicate in
  const id=get('invoice-1-id');id.value='oil';id.events.input();assert.match(ns.summary.children[0].textContent,/Duplicate/);
  get('invoice-add').events.click();assert.ok(get('invoice-3-id'));
  ns.scenarios.children[1].events.click();assert.equal(ns.summary.children[4].children[0].textContent,0);
+ assert.equal(ns.scenarios.children.length,4);
+ const sameTotal=ns.scenarios.children[3];assert.equal(sameTotal.textContent,'Same total, different work');
+ sameTotal.events.click();assert.equal(sameTotal.attrs['aria-pressed'],'true');
+ const kr=n=>new Intl.NumberFormat('en-SE',{style:'currency',currency:'SEK'}).format(n);
+ assert.deepEqual(metrics(),[kr(200),kr(0),kr(1200),kr(1200),1]);
+ assert.match(evidence(ns.lines.children[1]),/Removed/);
+ assert.match(evidence(ns.lines.children[2]),/No complete matching record/);
+ ns.scenarios.children[0].events.click();assert.deepEqual(metrics(),[kr(100),'+'+kr(345),kr(1835),kr(2180),1]);
 });
 
 
